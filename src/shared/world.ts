@@ -2,11 +2,24 @@ import type { Cell, Direction } from "./grid";
 
 export type Terrain = "floor" | "wall" | "shelf" | "metal" | "mat";
 
+/**
+ * 巡线上标出的一段必查边。edges 为沿巡逻正向首尾相接的格子，
+ * 相邻两格之间的每一步都是一条必查边。
+ */
+export interface PatrolSegment {
+  readonly id: string;
+  readonly label: string;
+  readonly edges: readonly Cell[];
+}
+
 export interface GuardRoute {
   readonly id: string;
   readonly label: string;
   readonly facing: Direction;
   readonly points: readonly Cell[];
+  /** 沿巡逻正向首尾相接的格子链；首尾为同一格表示闭合回路。 */
+  readonly path: readonly Cell[];
+  readonly segments: readonly PatrolSegment[];
 }
 
 export interface Level {

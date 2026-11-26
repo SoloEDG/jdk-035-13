@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { ChevronUp, Cpu, Flag, Radio, ScanLine } from "lucide-vue-next";
+import { ChevronUp, Cpu, Flag, Merge, Radio, ScanLine } from "lucide-vue-next";
 import { cellKey, sameCell, type Cell, type Direction } from "@/shared/grid";
 import type { GuardMode, Level } from "@/shared/world";
+
+export interface MergeNote {
+  readonly guardId: string;
+  readonly cell: Cell;
+  readonly reason: string;
+  readonly detoured: boolean;
+  readonly mode: "return" | "projected";
+}
 
 const props = defineProps<{
   level: Level;
@@ -10,21 +18,37 @@ const props = defineProps<{
   guards: readonly { id: string; cell: Cell; facing: Direction; mode: GuardMode; target: Cell | null }[];
   visibility: Set<string>;
   secured: boolean;
+  overlay: { merges: Set<string>; uncovered: Set<string>; junctions: Set<string> };
+  mergeNotes: readonly MergeNote[];
 }>();
 
 const facingAngle: Record<Direction, number> = { north: 0, east: 90, south: 180, west: 270 };
+const noteByCell = computed(() => {
+  const map = new Map<string, string>();
+  for (const note of props.mergeNotes) {
+    const key = cellKey(note.cell);
+    map.set(key, map.has(key) ? `${map.get(key)} / ${note.guardId}` : note.guardId);
+  }
+  return map;
+});
 const cells = computed(() => props.level.tiles.map((tile, i) => {
   const cell = { x: i % props.level.columns, y: Math.floor(i / props.level.columns) };
   const key = cellKey(cell);
+  const merge = props.overlay.merges.has(key);
   return {
     key, tile, guard: props.guards.find((guard) => sameCell(guard.cell, cell)),
     signal: props.guards.some((guard) => guard.target && sameCell(guard.target, cell)),
     visible: props.visibility.has(key),
     player: sameCell(props.player.cell, cell),
     objective: !props.secured && sameCell(props.level.objective, cell),
-    exit: sameCell(props.level.exit, cell)
+    exit: sameCell(props.level.exit, cell),
+    merge,
+    mergeNote: merge ? noteByCell.value.get(key) ?? null : null,
+    uncovered: props.overlay.uncovered.has(key),
+    junction: props.overlay.junctions.has(key)
   };
 }));
+const rerouteCount = computed(() => props.mergeNotes.filter((note) => note.detoured).length);
 </script>
 
 <template>
@@ -36,13 +60,19 @@ const cells = computed(() => props.level.tiles.map((tile, i) => {
       <span v-for="row in level.rows" :key="row">{{ String.fromCharCode(64 + row) }}</span>
     </div>
     <div class="map-grid" :style="{ '--columns': level.columns }" role="img" :aria-label="`行动地图，玩家位于 ${String.fromCharCode(65 + player.cell.y)}${player.cell.x + 1}`">
-      <div v-for="cell in cells" :key="cell.key" class="tile" :class="[cell.tile, { 'in-sight': cell.visible }]"
-        :data-cell="cell.key" :data-terrain="cell.tile" :data-visible="cell.visible || undefined">
+      <div v-for="cell in cells" :key="cell.key" class="tile"
+        :class="[cell.tile, { 'in-sight': cell.visible, 'uncovered-edge': cell.uncovered, 'route-junction': cell.junction, 'merge-cell': cell.merge }]"
+        :data-cell="cell.key" :data-terrain="cell.tile" :data-visible="cell.visible || undefined"
+        :data-uncovered="cell.uncovered || undefined" :data-junction="cell.junction || undefined"
+        :data-merge="cell.merge || undefined" :data-merge-guard="cell.mergeNote || undefined">
         <i v-if="cell.tile === 'shelf'" class="shelf-lines" aria-hidden="true" />
+        <span v-if="cell.uncovered" class="uncovered-line" aria-hidden="true" />
         <ScanLine v-if="cell.exit" class="tile-icon exit-marker" :class="{ ready: secured }" />
         <Flag v-if="cell.exit" class="tile-icon exit-flag" :class="{ ready: secured }" />
         <Cpu v-if="cell.objective" class="tile-icon objective-marker" />
         <Radio v-if="cell.signal" class="tile-icon clue-marker" />
+        <Merge v-if="cell.merge" class="tile-icon merge-marker" />
+        <span v-if="cell.junction && !cell.merge" class="junction-pin" aria-hidden="true" />
         <div v-if="cell.guard" class="unit guard" :class="cell.guard.mode" :data-guard="cell.guard.id"
           :style="{ '--facing': `${facingAngle[cell.guard.facing]}deg` }">
           <ChevronUp class="indicator" aria-hidden="true" /><span>{{ cell.guard.id }}</span>
@@ -52,5 +82,15 @@ const cells = computed(() => props.level.tiles.map((tile, i) => {
         </div>
       </div>
     </div>
+    <ul v-if="mergeNotes.length" class="merge-notes" aria-label="合流与改道说明">
+      <li v-for="note in mergeNotes" :key="note.guardId" :class="{ detour: note.detoured }" :data-merge-note="note.guardId">
+        <Merge :size="12" />
+        <b>守卫 {{ note.guardId }}</b>
+        <span>{{ note.mode === 'return' ? '合流中' : '预计合流' }} ({{ note.cell.x }},{{ note.cell.y }}) · {{ note.reason }}</span>
+      </li>
+      <li v-if="rerouteCount" class="reroute-flag" data-reroute-note>
+        本轮有 {{ rerouteCount }} 名守卫为避免跳过未查区段而改道
+      </li>
+    </ul>
   </div>
 </template>

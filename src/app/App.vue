@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, shallowRef } from "vue";
 import { Aperture, RotateCcw } from "lucide-vue-next";
 import { archive, MapLegend, SceneMap } from "@/features/map";
 import { keyboardIntent, PlayerControls } from "@/features/player";
-import { PatrolPanel } from "@/features/patrol";
+import { coverageOverlay, mergePlan, PatrolPanel } from "@/features/patrol";
 import { AlertPanel, visibleCells } from "@/features/alert";
 import { EventLog, MissionPanel, phaseLabels } from "@/features/mission";
 import type { Command, Stance } from "@/shared/world";
@@ -15,6 +15,15 @@ const mapGuards = computed(() => session.value.guards.map((guard) => ({
   id: guard.route.id, cell: guard.cell, facing: guard.facing, mode: guard.mode, target: guard.target
 })));
 const visibility = computed(() => visibleCells(archive, mapGuards.value));
+const overlay = computed(() => coverageOverlay(session.value.guards));
+const mergeNotes = computed(() => session.value.guards.flatMap((guard) => {
+  const plan = mergePlan(guard);
+  if (!plan) return [];
+  return [{
+    guardId: guard.route.id, cell: plan.mergeCell, reason: plan.reason,
+    detoured: plan.detoured, mode: guard.mode === "return" ? "return" as const : "projected" as const
+  }];
+}));
 
 function send(command: Command) {
   session.value = applyCommand(session.value, command);
@@ -52,7 +61,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
     <div class="workspace-columns">
       <section class="board" aria-label="行动区">
         <SceneMap :level="archive" :player="session.actor" :guards="mapGuards" :visibility="visibility"
-          :secured="session.objective.securedAt !== null" />
+          :secured="session.objective.securedAt !== null" :overlay="overlay" :merge-notes="mergeNotes" />
         <MapLegend />
         <PlayerControls :actor="session.actor" :finished="finished" @command="send" @stance="setStance" />
         <p v-if="finished" class="outcome" :class="session.objective.phase" role="status">{{ phaseLabels[session.objective.phase] }}</p>

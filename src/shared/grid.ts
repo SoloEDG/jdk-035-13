@@ -26,3 +26,10 @@ export function facingBetween(from: Cell, to: Cell): Direction {
   if (from.x > to.x) return "west";
   return from.y < to.y ? "south" : "north";
 }
+
+/** 无向边的稳定键：同一条边无论从哪端出发都是同一个键。 */
+export function edgeKey(first: Cell, second: Cell): string {
+  const a = cellKey(first);
+  const b = cellKey(second);
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}

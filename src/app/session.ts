@@ -3,6 +3,7 @@ import type { Command, GuardPerception, RunEvent } from "@/shared/world";
 import { archive } from "@/features/map";
 import { createActor, resolveCommand, stances, type Actor } from "@/features/player";
 import { advanceGuards, createGuards, respondToClues, type Guard } from "@/features/patrol";
+import { guardNotes } from "@/features/patrol/model/notes";
 import { measure } from "@/features/alert";
 import { describeTurn, initialEvent, markObjective, type Objective } from "@/features/mission";
 
@@ -41,8 +42,10 @@ export function applyCommand(session: Session, command: Command): Session {
   const caught = contactBefore || moved.some((guard) => sameCell(guard.cell, movement.actor.cell))
     || readings.some((reading) => reading.points >= 100);
   const objective = markObjective(archive, session.objective, trace, caught, turn);
-  const identified = guards.filter((guard, index) => guard.mode === "investigate" && moved[index].mode !== guard.mode)
+  const identified = guards
+    .filter((guard, index) => guard.mode === "investigate" && moved[index].mode !== guard.mode)
     .map((guard) => guard.route.id);
-  const log = describeTurn({ turn, before: session.objective, after: objective, observations: readings, identified });
+  const notes = guardNotes(session.guards, guards);
+  const log = describeTurn({ turn, before: session.objective, after: objective, observations: readings, identified, notes });
   return { turn, actor: movement.actor, guards, readings, objective, log: [...session.log, ...log].slice(-24) };
 }
